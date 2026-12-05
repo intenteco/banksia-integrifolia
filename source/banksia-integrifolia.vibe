@@ -2073,121 +2073,194 @@ let assembly = capability.invoke("hypermedia.manifold.sweep_assembly_profile", {
     ]
 });
 
-let bark_maps = capability.invoke("hypermedia.surface.synthesize_maps", {
-    side: 256,
-    seed: 8108,
-    tint: [0.44, 0.42, 0.39],
-    contrast: 0.48,
-    relief: 0.0085,
-    bands: [14, 10],
-    band_strength: 0.72,
-    roughness: 0.90,
-    metallic: 0.0
+let frame_mesh = capability.invoke("hypermedia.manifold.simplify", {
+    mesh: assembly.mesh, mode: "decimate", target_triangles: 4800, max_error: 0.015
 });
-let bark_pbr_set = capability.invoke("hypermedia.surface.pack_pbr_set", {
-    colour: bark_maps.colour,
-    normal: bark_maps.normal,
-    orm: bark_maps.orm
+let unwrapped = capability.invoke("hypermedia.surface.unwrap_slim", {
+    mesh: frame_mesh, iterations: 4
 });
-let pbr_10d = capability.invoke("hypermedia.manifold.compile_10d_pbr", {
-    mesh: assembly.mesh,
-    topology: true,
-    spatial_index: true,
-    camera_position: [19.5, 10.2, 21.5],
-    camera_target: [0.8, 6.4, -0.2],
-    camera_up: [0.0, 1.0, 0.0],
-    camera_fov: 42.0,
-    camera_near: 0.2
+let mikkt = capability.invoke("hypermedia.surface.compute_mikktspace", {
+    mesh: frame_mesh, uvs: unwrapped.uvs
+});
+let surface_maps = capability.invoke("hypermedia.surface.synthesize_maps", {
+    side: 512, seed: 80253, tint: [0.220, 0.440, 0.220], contrast: 0.28, relief: 0.005,
+    bands: [18, 3], band_strength: 0.36, roughness: 0.56, metallic: 0.0
+});
+let surface_pbr_set = capability.invoke("hypermedia.surface.pack_pbr_set", {
+    colour: surface_maps.colour, normal: surface_maps.normal, orm: surface_maps.orm
+});
+let bsdf = capability.invoke("hypermedia.surface.compile_bsdf_graph", {
+    closure: "principled_v2", base_color: [0.220, 0.440, 0.220],
+    roughness: 0.56, metallic: 0.0, ior: 1.5, coat_weight: 0.0, thin_film_nm: 0.0
 });
 
-let substrate_m64 = capability.invoke("hypermedia.geodesy.compile_m64", {
-    origin_lat_lon: [-35.06, 150.76],
-    base_elevation_m: 18.0,
-    grid_side: 16,
-    record_mode: "strata",
-    strokes: [
-        { op: "raise", x: 8.5, y: 8.0, radius: 6.8, strength: 0.48, falloff: "smoothstep" },
-        { op: "raise", x: 8.0, y: 8.0, radius: 3.2, strength: 0.30, falloff: "gaussian" },
-        { op: "lower", x: 2.0, y: 12.0, radius: 3.6, strength: 0.32, falloff: "gaussian" }
+let pbr_base = capability.invoke("hypermedia.manifold.compile_10d_pbr", {
+    mesh: frame_mesh,
+    source_10d: unwrapped.container_10d,
+    tangents: mikkt.tangents,
+    bsdf_graph: bsdf.bsdf_json,
+    colour_map: surface_pbr_set.colour,
+    normal_map: surface_pbr_set.normal,
+    orm_map: surface_pbr_set.orm,
+    albedo: surface_maps.colour,
+    entity_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia",
+    topology: true,
+    spatial_index: true
+});
+
+// Dual Subterranean Root-Horizon SKL2 + Woody Trunk/Bough/Perch Canopy SKL2 Rig
+let skl2 = capability.invoke("hypermedia.kinetics.compile_skl2_rig", {
+    source: pbr_base,
+    joints: [
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_root_collar", swing_twist_rad: [0.05, 0.05, -0.03, 0.03], solver_regime: 0, bone_length_m: 0.15, segment_mass_kg: 189.2, epistemic_tier: 2, confidence_q8: 235 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_taproot_mid", parent: 0, swing_twist_rad: [0.28, 0.28, -0.12, 0.12], solver_regime: 1, bone_length_m: 1.5, segment_mass_kg: 86.0, epistemic_tier: 2, confidence_q8: 225 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_taproot_tip", parent: 1, swing_twist_rad: [0.35, 0.35, -0.15, 0.15], solver_regime: 1, bone_length_m: 1.5, segment_mass_kg: 51.6, epistemic_tier: 2, confidence_q8: 220 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_lateral_root_e", parent: 0, swing_twist_rad: [0.35, 0.35, -0.15, 0.15], solver_regime: 1, bone_length_m: 2.625, segment_mass_kg: 60.2, epistemic_tier: 2, confidence_q8: 220 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_lateral_root_w", parent: 0, swing_twist_rad: [0.35, 0.35, -0.15, 0.15], solver_regime: 1, bone_length_m: 2.625, segment_mass_kg: 60.2, epistemic_tier: 2, confidence_q8: 220 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_trunk_mid", parent: 0, swing_twist_rad: [0.18, 0.18, -0.08, 0.08], solver_regime: 1, bone_length_m: 4.95, segment_mass_kg: 206.4, epistemic_tier: 2, confidence_q8: 235 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_bough_perch_e", parent: 5, swing_twist_rad: [0.42, 0.42, -0.20, 0.20], solver_regime: 1, bone_length_m: 2.4, segment_mass_kg: 68.8, epistemic_tier: 2, confidence_q8: 230 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_bough_perch_w", parent: 5, swing_twist_rad: [0.42, 0.42, -0.20, 0.20], solver_regime: 1, bone_length_m: 2.4, segment_mass_kg: 68.8, epistemic_tier: 2, confidence_q8: 230 },
+        { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_canopy_apex", parent: 5, swing_twist_rad: [0.55, 0.55, -0.25, 0.25], solver_regime: 1, bone_length_m: 5.28, segment_mass_kg: 68.8, epistemic_tier: 2, confidence_q8: 230 }
     ]
 });
 
+let rig_binds = [
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_root_collar", world_position_m: [0.0, 0.0, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_taproot_mid", world_position_m: [0.0, -1.44, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_taproot_tip", world_position_m: [0.0, -2.76, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_lateral_root_e", world_position_m: [2.1, -0.96, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_lateral_root_w", world_position_m: [-2.1, -0.96, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_trunk_mid", world_position_m: [0.0, 4.62, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_bough_perch_e", world_position_m: [1.95, 7.48, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_bough_perch_w", world_position_m: [-1.95, 7.48, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] },
+    { iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_canopy_apex", world_position_m: [0.0, 10.12, 0.0], world_rotor_wxyz: [1.0, 0.0, 0.0, 0.0] }
+];
+
+let base_skin = capability.invoke("hypermedia.kinetics.bind_skin_and_morphs", {
+    source: skl2.container_10d, rig: skl2.rig, binds: rig_binds, method: "envelope",
+    falloff_m: 3.08, actor_group_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_root_collar", context_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia"
+});
+
+let skinned = capability.invoke("hypermedia.kinetics.bind_skin_and_morphs", {
+    source: skl2.container_10d, rig: skl2.rig, binds: rig_binds, method: "envelope",
+    falloff_m: 3.08, actor_group_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_root_collar", context_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia",
+    morph_targets: [
+        {
+            iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#morph_browsed_or_harvested_canopy",
+            deltas: [
+                { vertex: 0, position_m: [0.0, -0.44, 0.0] },
+                { vertex: 1, position_m: [0.015, -0.33, 0.0] }
+            ]
+        },
+        {
+            iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#morph_bough_perch_deflection",
+            deltas: [
+                { vertex: 2, position_m: [0.0, -0.275, 0.0] },
+                { vertex: 3, position_m: [0.0, -0.22, 0.0] }
+            ]
+        }
+    ]
+});
+
+let pheno_lo = capability.invoke("hypermedia.kinetics.step_cartoon_kinetics", {
+    source: base_skin.mesh, steps: 4, step_s: 0.02, mass_kg: 756.8, rest_height_m: 11.0, pivot_m: [0.0, 0.0, 0.0],
+    initial_spring_displacement_m: -0.44, initial_spring_velocity_m_s: 0.0
+});
+let pheno_hi = capability.invoke("hypermedia.kinetics.step_cartoon_kinetics", {
+    source: base_skin.mesh, steps: 4, step_s: 0.02, mass_kg: 963.2, rest_height_m: 11.0, pivot_m: [0.0, 0.0, 0.0],
+    initial_spring_displacement_m: 0.55, initial_spring_velocity_m_s: 0.0
+});
+
+let eont_10d = capability.invoke("qualia.manifold.compile_ssm1_and_eont_affordances", {
+    source: skl2.container_10d,
+    taxon_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia",
+    envelope: { length_m: [0.20, 18.75], width_m: [0.20, 18.75], height_m: [0.30, 30.8], mass_kg: [172.0, 2580.0] },
+    frame_mass_kg: 860.0,
+    phenotypes: [
+        { mesh: base_skin.mesh, mass_kg: 860.0 },
+        { mesh: pheno_lo.mesh, mass_kg: 756.8 },
+        { mesh: pheno_hi.mesh, mass_kg: 963.2 }
+    ],
+    mode_count: 2,
+    affordances: [
+        { action_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#act_arboreal_perch", anchor_joint_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_bough_perch_e", capability_iri: "https://ecopunk.org/ontology/biosphere#ArborealPerchAndBrowse", topic_iri: "https://ecopunk.org/topic/bough_perch_impulse", category: "physical" },
+        { action_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#act_harvest_or_browse", anchor_joint_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_canopy_apex", capability_iri: "https://ecopunk.org/ontology/biosphere#CanopyBrowseOrHarvest", topic_iri: "https://ecopunk.org/topic/canopy_harvested", category: "biological" },
+        { action_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#act_clamp_root_horizon", anchor_joint_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#joint_taproot_tip", capability_iri: "https://ecopunk.org/ontology/biosphere#SubterraneanRootBoundaryIK", topic_iri: "https://ecopunk.org/topic/root_horizon_clamped", category: "sensing" }
+    ],
+    developmental_keyframes: [
+        { age_days: 30.0, stage: 0, crown_scale: 0.05, trunk_scale: 0.05, lai_multiplier: 0.03 },
+        { age_days: 730.0, stage: 1, crown_scale: 0.36, trunk_scale: 0.38, lai_multiplier: 0.42 },
+        { age_days: 3650.0, stage: 2, crown_scale: 1.00, trunk_scale: 1.00, lai_multiplier: 1.00 },
+        { age_days: 18250.0, stage: 3, crown_scale: 1.12, trunk_scale: 1.24, lai_multiplier: 0.68 },
+        { age_days: 29200.0, stage: 4, crown_scale: 0.78, trunk_scale: 1.20, lai_multiplier: 0.02 }
+    ]
+});
+
+let gtop_res = capability.invoke("qualia.topology.harbour_gtop_geometry_graphs", {
+    source: base_skin.mesh,
+    geometry_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#gtop",
+    metric_regime: "Euclidean",
+    graphs: [
+        {
+            graph_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#root_dripline_and_perch_sockets",
+            role: "SemanticOverlay",
+            morphology: "DirectedMultigraph",
+            anchors: [
+                { domain: "Vertex", cell_index: 0 },
+                { domain: "Vertex", cell_index: 1 },
+                { domain: "Vertex", cell_index: 2 }
+            ],
+            edges: []
+        }
+    ]
+});
+
+let lod1_mesh = capability.invoke("hypermedia.manifold.simplify", { mesh: frame_mesh, mode: "decimate", target_triangles: 1200, max_error: 0.035 });
+let lod2_mesh = capability.invoke("hypermedia.manifold.simplify", { mesh: frame_mesh, mode: "decimate", target_triangles: 260, max_error: 0.095 });
+let lod1_10d = capability.invoke("hypermedia.manifold.compile_10d_pbr", { mesh: lod1_mesh, albedo: surface_maps.colour, entity_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#lod1", topology: true, spatial_index: true });
+let lod2_10d = capability.invoke("hypermedia.manifold.compile_10d_pbr", { mesh: lod2_mesh, albedo: surface_maps.colour, entity_iri: "https://ecopunk.org/entity/taxa/banksia-integrifolia#lod2", topology: true, spatial_index: true });
+
+let substrate_m64 = capability.invoke("hypermedia.geodesy.compile_m64", {
+    origin_lat_lon: [-35.72, 150.18], base_elevation_m: 25.0, grid_side: 16, record_mode: "strata",
+    strokes: [
+        { op: "raise", x: 8.0, y: 8.0, radius: 5.5, strength: 0.22, falloff: "gaussian" },
+        { op: "smooth", x: 8.0, y: 8.0, radius: 7.0, strength: 0.30, falloff: "gaussian" }
+    ]
+});
+
+let prospect = capability.invoke("hypermedia.electromagnetics.synthesize_prospect_leaf_emf", {
+    chlorophyll_ug_cm2: 44.0, carotenoid_ug_cm2: 9.68, anthocyanin_ug_cm2: 2.2,
+    water_ewt_g_cm2: 0.018, dry_matter_lma_g_cm2: 0.0215, mesophyll_n: 1.72,
+    cuticle_ior: 1.49, cuticle_roughness: 0.28
+});
 let field_emf = capability.invoke("hypermedia.electromagnetics.compile_emf", {
-    origin: [-9.0, -4.5, -9.0],
-    voxel_size: 0.85,
-    grid_dims: [3, 3, 3],
-    epoch_s: 1700000000.0,
+    origin: [-4.5, -2.4, -4.5], voxel_size: 3.0, grid_dims: [3, 3, 3], epoch_s: 1732060800.0,
     sources: [
-        { position: [1.5, 13.5, -0.5], e_amplitude: [280.0, 390.0, 180.0], wavelength_nm: 580.0, phase: 0.0, stokes: [0.18, 0.14, 0.0] },
-        { position: [5.5, 11.8, 1.5], e_amplitude: [310.0, 440.0, 260.0], wavelength_nm: 850.0, phase: 0.30, stokes: [0.34, 0.12, 0.0] },
-        { position: [-4.5, 11.2, 2.2], e_amplitude: [290.0, 410.0, 240.0], wavelength_nm: 850.0, phase: 0.55, stokes: [0.32, 0.11, 0.0] },
-        { position: [0.4, 12.6, -3.5], e_amplitude: [240.0, 360.0, 200.0], wavelength_nm: 670.0, phase: 0.80, stokes: [0.22, 0.09, 0.0] },
-        { position: [0.2, -0.8, 0.1], e_amplitude: [185.0, 220.0, 165.0], wavelength_nm: 550.0, phase: 0.25, stokes: [0.16, 0.08, 0.0] }
+        { position: [0.0, 7.15, 0.0], e_amplitude: [2.8, 4.2, 1.6], wavelength_nm: 550.0, phase: 0.0, stokes: [0.18, 0.06, 0.0] },
+        { position: [0.0, 9.68, 0.0], e_amplitude: [4.0, 3.1, 1.8], wavelength_nm: 850.0, phase: 0.35, stokes: [0.28, 0.10, 0.0] }
     ],
     dipoles: [
-        { position: [0.0, -0.55, 0.0], dipole_moment: [0.018, 0.064, 0.012], carrier_hz: 14.5, potential_v: -0.115, label: "proteoid_citrate_malate_exudate_waveguide" },
-        { position: [2.8, -0.75, 1.8], dipole_moment: [0.042, 0.032, 0.036], carrier_hz: 28.0, potential_v: -0.092, label: "mycorrhizal_hyphal_emf_bus" },
-        { position: [0.1, -2.60, 0.0], dipole_moment: [0.0, 0.055, 0.0], carrier_hz: 4.2, potential_v: -0.078, label: "deep_taproot_hydraulic_lift_dipole" },
-        { position: [0.8, 11.6, -0.2], dipole_moment: [0.028, 0.072, 0.018], carrier_hz: 2400000000.0, potential_v: 0.042, label: "discolorous_silvery_abaxial_nir_par_scatter" }
+        { position: [0.0, -1.2, 0.0], dipole_moment: [0.018, 0.032, -0.012], carrier_hz: 14.0, potential_v: -0.062, label: "mycorrhizal_rhizosphere_14hz" }
     ],
-    constitutive: {
-        epsilon_r: 6.4,
-        mu_r: 1.0,
-        conductivity_s_per_m: 0.115,
-        model: "coastal_dune_proteoid_mycorrhizal_emf_waveguide_and_par_nir_dielectric",
-        label: "Banksia integrifolia carboxylate/mycorrhizal rhizosphere bio-electric waveguide (0.1-50 Hz) & PAR/NIR canopy dielectric"
-    }
+    constitutive: { epsilon_r: 13.4, mu_r: 1.0, conductivity_s_per_m: 0.058, model: "woody_canopy_prospect_par_nir", label: "Banksia integrifolia L.fil. PROSPECT canopy & rhizosphere EMF" }
 });
-let spectral_slice = capability.invoke("hypermedia.electromagnetics.render_spectral_slice", {
-    emf: field_emf,
-    axis: "z",
-    slice_index: 12,
-    width: 256,
-    height: 256,
-    exposure: 0.015
-});
+let spectral_slice = capability.invoke("hypermedia.electromagnetics.render_spectral_slice", { emf: field_emf, axis: "z", slice_index: 1, width: 256, height: 256, exposure: 1.5 });
 let spectral_slice_png = capability.invoke("hypermedia.radiance.encode_rgba_png", { image: spectral_slice });
 
-let xpbd_wind = capability.invoke("hypermedia.kinetics.step_island_xpbd", {
-    bodies: [
-        { id: "00_taproot_deep_anchor", position: [0.0, -3.20, 0.0], velocity: [0.0, 0.0, 0.0], radius: 0.35, inv_mass: 0.0 },
-        { id: "00_lignotuber_anchor", position: [0.0, 0.12, 0.0], velocity: [0.0, 0.0, 0.0], radius: 1.02, inv_mass: 0.0 },
-        { id: "00_root_plate_east_sinker", position: [4.8, -0.85, 0.6], velocity: [0.0, 0.0, 0.0], radius: 0.25, inv_mass: 0.02 },
-        { id: "00_root_plate_west_sinker", position: [-4.6, -0.82, -0.5], velocity: [0.0, 0.0, 0.0], radius: 0.25, inv_mass: 0.02 },
-        { id: "01_tessellated_collar", position: [0.30, 1.50, -0.07], velocity: [0.0, 0.0, 0.0], radius: 0.42, inv_mass: 0.03 },
-        { id: "02_gnarled_bole", position: [0.95, 4.80, -0.23], velocity: [0.05, 0.0, -0.02], radius: 0.31, inv_mass: 0.12 },
-        { id: "03_leader_alpha", position: [3.40, 9.80, 0.35], velocity: [0.22, 0.02, -0.06], radius: 0.16, inv_mass: 0.38 },
-        { id: "03_leader_beta", position: [-1.95, 9.55, 1.50], velocity: [0.22, 0.02, -0.06], radius: 0.15, inv_mass: 0.38 },
-        { id: "03_leader_gamma", position: [0.75, 10.25, -2.95], velocity: [0.22, 0.02, -0.06], radius: 0.15, inv_mass: 0.38 },
-        { id: "04_bough_0", position: [5.40, 10.10, -1.35], velocity: [0.36, 0.03, -0.10], radius: 0.10, inv_mass: 0.62 },
-        { id: "04_bough_2", position: [-4.45, 9.60, 3.05], velocity: [0.36, 0.03, -0.10], radius: 0.10, inv_mass: 0.62 },
-        { id: "04_bough_4", position: [2.20, 10.95, -4.40], velocity: [0.36, 0.03, -0.10], radius: 0.10, inv_mass: 0.62 },
-        { id: "05_whorl_sprig_alpha", position: [6.20, 13.15, 1.35], velocity: [0.58, -0.03, -0.16], radius: 0.65, inv_mass: 1.05 },
-        { id: "05_whorl_sprig_beta", position: [-4.95, 12.60, 1.85], velocity: [0.58, -0.03, -0.16], radius: 0.65, inv_mass: 1.05 },
-        { id: "05_whorl_sprig_gamma", position: [1.35, 13.65, -0.85], velocity: [0.58, -0.03, -0.16], radius: 0.65, inv_mass: 1.05 }
-    ],
-    area_override: {
-        bounds_min: [-10.0, -4.5, -10.0],
-        bounds_max: [10.0, 18.0, 10.0],
-        gravity: [0.0, -9.81, 0.0],
-        linear_damping: 0.18,
-        wind: [6.8, 0.4, -1.8]
-    },
-    dt: 0.015625,
-    steps: 8,
-    substeps: 4,
-    ground_y: -4.2
-});
-
 let mut asset = { files: [
-    { key: "banksia-integrifolia.10d", resource: assembly.container_10d },
-    { key: "banksia-integrifolia-pbr.10d", resource: pbr_10d },
+    { key: "banksia-integrifolia.10d", resource: eont_10d.container_10d },
+    { key: "banksia-integrifolia-pbr.10d", resource: eont_10d.container_10d },
+    { key: "banksia-integrifolia-skinned.10d", resource: skinned.container_10d },
+    { key: "lods/lod0.10d", resource: skinned.container_10d },
+    { key: "lods/lod1.10d", resource: lod1_10d },
+    { key: "lods/lod2.10d", resource: lod2_10d },
+    { key: "banksia-integrifolia-gtop.q42", resource: gtop_res.gtop },
     { key: "banksia-integrifolia-substrate.m64", resource: substrate_m64 },
     { key: "banksia-integrifolia-field.emf", resource: field_emf },
     { key: "turnaround.png", resource: assembly.turntable_png },
     { key: "blueprint.svg", resource: assembly.blueprint_svg },
     { key: "spectral-slice.png", resource: spectral_slice_png },
-    { key: "bark-albedo.png", resource: bark_pbr_set.colour },
-    { key: "bark-normal.png", resource: bark_pbr_set.normal },
-    { key: "bark-orm.png", resource: bark_pbr_set.orm }
+    { key: "foliage-albedo.png", resource: surface_pbr_set.colour },
+    { key: "foliage-normal.png", resource: surface_pbr_set.normal },
+    { key: "foliage-orm.png", resource: surface_pbr_set.orm }
 ] };
